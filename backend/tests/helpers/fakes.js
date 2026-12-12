@@ -33,3 +33,76 @@ export const fakeTokens = {
     return token.slice("token-for-".length);
   },
 };
+
+export class InMemoryEventRepository {
+  events = [];
+  async create(fields) {
+    if (this.events.some((e) => e.code === fields.code)) throw new DuplicateKeyError("code");
+    const event = { id: String(this.events.length + 1), ...fields };
+    this.events.push(event);
+    return { ...event };
+  }
+  async findById(id) {
+    const found = this.events.find((e) => e.id === id);
+    return found ? { ...found } : null;
+  }
+  async update(id, fields) {
+    const found = this.events.find((e) => e.id === id);
+    if (!found) return null;
+    if (this.events.some((e) => e.id !== id && e.code === fields.code)) throw new DuplicateKeyError("code");
+    Object.assign(found, fields);
+    return { ...found };
+  }
+  async delete(id) { this.events = this.events.filter((e) => e.id !== id); }
+  async search({ after, name, venue, category, from, until, minPaise, maxPaise }) {
+    const has = (text, part) => text.toLowerCase().includes(part.toLowerCase());
+    return this.events
+      .filter((e) => e.startsAt > after)
+      .filter((e) => !name || has(e.name, name))
+      .filter((e) => !venue || has(e.venue, venue))
+      .filter((e) => !category || e.category === category)
+      .filter((e) => !from || e.startsAt >= from)
+      .filter((e) => !until || e.startsAt < until)
+      .filter((e) => minPaise === undefined || e.pricePaise >= minPaise)
+      .filter((e) => maxPaise === undefined || e.pricePaise <= maxPaise)
+      .sort((a, b) => a.startsAt - b.startsAt)
+      .map((e) => ({ ...e }));
+  }
+  // The three seat operations are atomic in Mongo; here every call runs to completion.
+  async addSeats(id, seats) { return this.#shift(id, seats); }
+  async reserveSeats(id, seats) {
+    const found = this.events.find((e) => e.id === id);
+    return found && found.seatsAvailable >= seats ? this.#shift(id, -seats) : null;
+  }
+  async releaseSeats(id, seats) { return this.#shift(id, seats); }
+  #shift(id, delta) {
+    const found = this.events.find((e) => e.id === id);
+    if (!found) return null;
+    found.seatsAvailable += delta;
+    return { ...found };
+  }
+}
+
+export class InMemoryBookingRepository {
+  bookings = [];
+  async create(fields) {
+    const booking = { id: String(this.bookings.length + 1), ...fields };
+    this.bookings.push(booking);
+    return { ...booking };
+  }
+  async findById(id) {
+    const found = this.bookings.find((b) => b.id === id);
+    return found ? { ...found } : null;
+  }
+  async findByUser(userId) {
+    return this.bookings.filter((b) => b.userId === userId).reverse().map((b) => ({ ...b }));
+  }
+  async existsForEvent(eventId) { return this.bookings.some((b) => b.eventId === eventId); }
+  /** Only a confirmed booking can be cancelled, so a double cancel returns null. */
+  async markCancelled(id) {
+    const found = this.bookings.find((b) => b.id === id && b.status === "confirmed");
+    if (!found) return null;
+    found.status = "cancelled";
+    return { ...found };
+  }
+}
