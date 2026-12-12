@@ -1,0 +1,29 @@
+@import "tailwindcss";
+
+@theme {
+  --color-ink: #1c1b2e;
+  --color-paper: #f6f3ec;
+  --color-flame: #d9481c;
+  --font-display: "Avenir Next", "Segoe UI", system-ui, sans-serif;
+}
+
+body {
+  @apply bg-paper text-ink antialiased;
+}
+
+/* Declared with @utility so btn-primary and btn-ghost can @apply btn. */
+@utility btn {
+  @apply cursor-pointer rounded-lg px-4 py-2 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-40;
+}
+
+@layer components {
+  .field {
+    @apply w-full rounded-lg border border-ink/20 bg-white px-3 py-2 text-sm outline-none focus:border-flame focus:ring-2 focus:ring-flame/30;
+  }
+  .btn-primary {
+    @apply btn bg-flame text-white enabled:hover:brightness-110;
+  }
+  .btn-ghost {
+    @apply btn border border-ink/20 bg-white enabled:hover:border-ink;
+  }
+}
